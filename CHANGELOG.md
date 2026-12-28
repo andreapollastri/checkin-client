@@ -29,6 +29,7 @@ If you installed the package from the Git repository before this release:
 
 - A user linked to one Checkin account could be taken over by another account that later received the same e-mail address. It is now refused with a message.
 - The e-mail was compared case by case: `Ada@Example.com` in your table ended in a second user instead of a link.
+- With Filament, a failed sign-in ended on the home page without a word, and a successful one there too instead of in the panel. The person now returns to the panel, or to its login page with the reason under the button.
 - An e-mail that belongs to a user that cannot be linked, or a Checkin account that sends no e-mail, ended in a 500 error. Both now end on the login page with a message.
 
 [Unreleased]: https://github.com/andreapollastri/checkin-client/compare/1.0.0...HEAD

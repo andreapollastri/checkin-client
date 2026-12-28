@@ -182,7 +182,11 @@ CheckinPlugin::make()
     ->divider(false);          // hide the "or" separator
 ```
 
-After the callback the person is logged into the panel's guard and sent to the intended page. Filament's own multi-factor challenge is **not** triggered for these sign-ins: the second factor was verified by Checkin. `FilamentUser::canAccessPanel()` is still enforced.
+After the callback the person is sent to the page they asked for, or to the panel; when the sign-in fails they return to the panel's login page, with the reason under the button. The guard is `checkin.guard`: set `CHECKIN_GUARD` when the panel uses another one than the default.
+
+On Checkin, the *launch URL* that opens the panel is `https://your-app/auth/checkin/redirect?panel=admin`, where `admin` is the id of the panel.
+
+Filament's own multi-factor challenge is **not** triggered for these sign-ins: the second factor was verified by Checkin. `FilamentUser::canAccessPanel()` is still enforced.
 
 ---
 
@@ -318,7 +322,7 @@ composer install
 composer test
 ```
 
-The suite (Orchestra Testbench + PHPUnit) fakes a provider with an RSA key generated on the fly and covers the redirect, the callback (creation, subject match, e-mail link, every rejection path), logout and the Blade component.
+The suite (Orchestra Testbench + PHPUnit) fakes a provider with an RSA key generated on the fly and covers the redirect, the callback (creation, subject match, e-mail link, every rejection path), logout, the Blade component and the button in a real Filament panel.
 
 In your own application tests, `Http::fake()` the four endpoints (`/.well-known/openid-configuration`, `/oauth/token`, `/oauth/jwks`, `/oauth/userinfo`) as `tests/TestCase.php` in this repository does, or simply log the user in with `actingAs()`.
 

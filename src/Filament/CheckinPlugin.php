@@ -42,7 +42,7 @@ class CheckinPlugin implements Plugin
     {
         $panel->renderHook(
             $this->getPosition() === 'before' ? PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE : PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
-            fn (): ?View => $this->renderButton(),
+            fn (): ?View => $this->renderButton($panel),
         );
     }
 
@@ -126,7 +126,7 @@ class CheckinPlugin implements Plugin
         return $this->evaluate($this->dividerLabel) ?? config('checkin.filament.divider_label', 'or');
     }
 
-    protected function renderButton(): ?View
+    protected function renderButton(Panel $panel): ?View
     {
         $checkin = app(Checkin::class);
 
@@ -135,7 +135,8 @@ class CheckinPlugin implements Plugin
         }
 
         return view('checkin::filament.login-button', [
-            'url' => $checkin->redirectUrl(),
+            // The panel comes along, to return to it afterwards.
+            'url' => route('checkin.redirect', ['panel' => $panel->getId()]),
             'label' => $this->getLabel(),
             'position' => $this->getPosition(),
             'color' => $this->getColor(),

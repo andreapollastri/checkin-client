@@ -10,18 +10,19 @@ permissions:
 
 jobs:
   tests:
-    name: PHP ${{ matrix.php }} - Laravel ${{ matrix.laravel }}
+    name: PHP ${{ matrix.php }} - Laravel ${{ matrix.laravel }} - Filament ${{ matrix.filament }}
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { php: '8.2', laravel: '11', testbench: '9' }
-          - { php: '8.2', laravel: '12', testbench: '10' }
-          - { php: '8.3', laravel: '13', testbench: '11' }
-          - { php: '8.4', laravel: '13', testbench: '11' }
-          - { php: '8.5', laravel: '13', testbench: '11' }
+          - { php: '8.2', laravel: '11', testbench: '9', filament: '4' }
+          - { php: '8.2', laravel: '12', testbench: '10', filament: '5' }
+          - { php: '8.3', laravel: '13', testbench: '11', filament: '4' }
+          - { php: '8.4', laravel: '13', testbench: '11', filament: '5' }
+          - { php: '8.5', laravel: '13', testbench: '11', filament: '5' }
+          - { php: '8.6', laravel: '13', testbench: '11', filament: '5' }
 
     steps:
       - name: Checkout
@@ -40,7 +41,7 @@ jobs:
         run: composer validate --strict
 
       - name: Install dependencies
-        run: composer update --with "orchestra/testbench:^${{ matrix.testbench }}.0" --prefer-dist --no-interaction --no-progress
+        run: composer update --with "orchestra/testbench:^${{ matrix.testbench }}.0" --with "filament/filament:^${{ matrix.filament }}.0" --prefer-dist --no-interaction --no-progress
 
       - name: Check the code style
         run: composer lint:check
