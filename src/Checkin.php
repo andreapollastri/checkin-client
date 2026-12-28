@@ -44,7 +44,9 @@ class Checkin
 
     public function isEnabled(): bool
     {
-        return (bool) $this->config->get('checkin.enabled') && filled($this->config->get('checkin.client_id'));
+        return (bool) $this->config->get('checkin.enabled')
+            && filled($this->config->get('checkin.client_id'))
+            && filled($this->config->get('checkin.issuer'));
     }
 
     public function provider(): Provider

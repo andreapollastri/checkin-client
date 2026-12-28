@@ -11,6 +11,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -29,7 +30,12 @@ class UserResolver implements ResolvesUsers
         $user = $this->query()->where($column, $identity->sub())->first();
 
         if ($user === null && $this->shouldLinkByEmail($identity)) {
-            $user = $this->query()->where('email', $identity->email())->first();
+            $user = $this->query()->whereRaw('LOWER(email) = ?', [$identity->email()])->first();
+
+            // Linked to another subject: the address changed hands on Checkin, the account did not.
+            if ($user !== null && filled($user->getAttribute($column))) {
+                throw UserNotProvisionedException::emailTaken($identity);
+            }
 
             if ($user !== null) {
                 $user->forceFill([$column => $identity->sub()])->save();
@@ -43,7 +49,11 @@ class UserResolver implements ResolvesUsers
                 throw new UserNotProvisionedException($identity);
             }
 
-            $user = $this->create($identity);
+            try {
+                $user = $this->create($identity);
+            } catch (UniqueConstraintViolationException $e) {
+                throw UserNotProvisionedException::emailTaken($identity, $e);
+            }
 
             UserCreated::dispatch($user, $identity);
 
@@ -60,11 +70,15 @@ class UserResolver implements ResolvesUsers
      */
     protected function create(Identity $identity): Model
     {
+        if ($identity->email() === null) {
+            throw UserNotProvisionedException::emailMissing($identity);
+        }
+
         $user = $this->newModel();
         $columns = $this->columns($user);
 
         $attributes = array_merge($this->config->get('checkin.user.defaults', []), [
-            'name' => $identity->name() ?? $identity->preferredUsername() ?? (string) $identity->email(),
+            'name' => $identity->name() ?? $identity->preferredUsername() ?? $identity->email(),
             'email' => $identity->email(),
             $this->column() => $identity->sub(),
         ]);

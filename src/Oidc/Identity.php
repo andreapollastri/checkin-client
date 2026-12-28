@@ -66,6 +66,17 @@ final class Identity implements Arrayable
         return array_values(array_map('strval', (array) ($this->claims['amr'] ?? [])));
     }
 
+    /**
+     * The roles of the person in this application, set on Checkin. Empty
+     * unless the "roles" scope is requested (CHECKIN_SCOPES).
+     *
+     * @return list<string>
+     */
+    public function roles(): array
+    {
+        return array_values(array_filter((array) ($this->claims['roles'] ?? []), 'is_string'));
+    }
+
     public function claim(string $name, mixed $default = null): mixed
     {
         return $this->claims[$name] ?? $default;

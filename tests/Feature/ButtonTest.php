@@ -31,4 +31,13 @@ class ButtonTest extends TestCase
 
         $this->assertSame('', trim(Blade::render('<x-checkin-button />')));
     }
+
+    public function test_nothing_renders_without_the_address_of_the_server(): void
+    {
+        config()->set('checkin.issuer', '');
+
+        $this->assertSame('', trim(Blade::render('<x-checkin-button />')));
+        $this->get('/auth/checkin/redirect')->assertNotFound();
+        $this->artisan('checkin:status')->expectsOutputToContain('Set CHECKIN_URL')->assertFailed();
+    }
 }

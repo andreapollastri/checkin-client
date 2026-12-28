@@ -1,5 +1,7 @@
 # Checkin Client
 
+[![Packagist](https://img.shields.io/packagist/v/andreapollastri/checkin-client?color=005f73)](https://packagist.org/packages/andreapollastri/checkin-client)
+[![Tests](https://github.com/andreapollastri/checkin-client/actions/workflows/tests.yml/badge.svg)](https://github.com/andreapollastri/checkin-client/actions/workflows/tests.yml)
 [![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)](https://www.php.net/)
 [![Laravel](https://img.shields.io/badge/Laravel-11%20|%2012%20|%2013-FF2D20?logo=laravel&logoColor=white)](https://laravel.com/)
 [![Filament](https://img.shields.io/badge/Filament-4%20|%205-F59E0B)](https://filamentphp.com/)
@@ -76,14 +78,16 @@ php artisan migrate
 Register the application on your Checkin server (admin panel → Applications, or `php artisan checkin:client`) with the redirect URI printed by the installer, then add the credentials to `.env`:
 
 ```dotenv
-CHECKIN_URL=https://iam.ap.it
+CHECKIN_URL=https://id.example.com
 CHECKIN_CLIENT_ID=9d1f...
 CHECKIN_CLIENT_SECRET=...
 ```
 
 Check everything with `php artisan checkin:status`.
 
-The package is **enabled only when `CHECKIN_CLIENT_ID` is set**: projects without these variables behave exactly as before (the button renders nothing and the routes answer 404).
+`CHECKIN_URL` is the address of your Checkin, with no trailing slash and no path: there is no default.
+
+The package is **enabled only when `CHECKIN_URL` and `CHECKIN_CLIENT_ID` are set**: projects without these variables behave exactly as before (the button renders nothing and the routes answer 404).
 
 ---
 
@@ -93,10 +97,10 @@ The package is **enabled only when `CHECKIN_CLIENT_ID` is set**: projects withou
 
 | Key | Default | Role |
 | :--- | :--- | :--- |
-| `enabled` | `CHECKIN_ENABLED` or "client id present" | Master switch |
-| `issuer` | `CHECKIN_URL` (`https://iam.ap.it`) | Checkin base URL; must equal the `iss` claim exactly |
+| `enabled` | `CHECKIN_ENABLED` or "client id present" | Master switch; it still needs the issuer and the client id |
+| `issuer` | `CHECKIN_URL` (required) | Checkin base URL; must equal the `iss` claim exactly |
 | `client_id`, `client_secret` | `CHECKIN_CLIENT_ID`, `CHECKIN_CLIENT_SECRET` | Credentials issued by Checkin. Without a secret the client is *public* (PKCE only) |
-| `scopes` | `openid profile email` | `openid` is always added |
+| `scopes` | `CHECKIN_SCOPES` (`openid profile email`) | Separated by spaces; `openid` is always added. Add `roles` to receive the roles given on Checkin |
 | `label` | `CHECKIN_LABEL` (`Continue with Checkin`) | Button label |
 | `guard` | `CHECKIN_GUARD` (default guard) | Stateful guard to log into |
 | `remember` | `false` | Issue a "remember me" cookie |
@@ -187,26 +191,30 @@ After the callback the person is logged into the panel's guard and sent to the i
 The default resolver (`Checkin\UserResolver`) runs, in order:
 
 1. **Subject match** — a user whose `checkin_id` equals the Checkin `sub` claim.
-2. **E-mail link** — if `link_by_email` is on and Checkin reports the e-mail as verified, a user with the same e-mail is linked (its `checkin_id` is filled) and `UserLinked` is fired.
+2. **E-mail link** — if `link_by_email` is on and Checkin reports the e-mail as verified, a user with the same e-mail, whatever its case, is linked (its `checkin_id` is filled) and `UserLinked` is fired. A user already linked to **another** Checkin account is never taken over.
 3. **Creation** — if `auto_create` is on, a user is created with `name`, `email`, `checkin_id`, `email_verified_at` (when verified), a random unusable password when the table has a `password` column, plus `user.defaults`; `UserCreated` is fired. Otherwise `UserNotProvisionedException` ends the sign-in with a clear message.
+
+The same exception, with its own message, ends the sign-in when the e-mail belongs to a user that cannot be linked, or when Checkin sends no e-mail.
 
 At every login the attributes listed in `user.sync` are refreshed from Checkin.
 
-Need roles, team assignment or a different lookup? Extend the resolver or implement the contract:
+Need a different lookup, or something more on each sign-in? Extend the resolver or implement the contract. This one gives the person the role they have on Checkin, at every login:
 
 ```php
 namespace App\Auth;
 
 use Checkin\Oidc\Identity;
 use Checkin\UserResolver;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Auth\Authenticatable;
 
 class CheckinUserResolver extends UserResolver
 {
-    protected function create(Identity $identity): Model
+    public function resolve(Identity $identity): Authenticatable
     {
-        $user = parent::create($identity);
-        $user->forceFill(['role' => 'member'])->save();
+        $user = parent::resolve($identity);
+
+        $role = in_array('admin', $identity->roles(), true) ? 'admin' : 'member';
+        $user->forceFill(['role' => $role])->save();
 
         return $user;
     }
@@ -218,7 +226,11 @@ class CheckinUserResolver extends UserResolver
 'user' => ['resolver' => App\Auth\CheckinUserResolver::class, /* ... */],
 ```
 
-`Identity` exposes `sub()`, `email()`, `emailVerified()`, `name()`, `preferredUsername()`, `picture()`, `amr()` (authentication methods used at Checkin: `pwd`, `otp`, `hwk`) and `claim($name)`.
+```dotenv
+CHECKIN_SCOPES="openid profile email roles"
+```
+
+`Identity` exposes `sub()`, `email()`, `emailVerified()`, `name()`, `preferredUsername()`, `picture()`, `roles()` (empty without the `roles` scope), `amr()` (authentication methods used at Checkin: `pwd`, `otp`, `hwk`) and `claim($name)`.
 
 ---
 
@@ -293,7 +305,7 @@ Point the application's *launch URL* on Checkin to `https://your-app/auth/checki
 - **Nonce** is bound to the ID token; a token without the expected nonce is rejected.
 - **ID tokens** are verified against the provider's JWKS (`RS256` only; `alg=none`/HMAC are refused), with `iss`, `aud`/`azp`, `exp`/`iat` (with `http.leeway`) and `sub` checked. Unknown `kid` triggers one key refresh (rotation).
 - **UserInfo** `sub` must match the ID token `sub`.
-- Linking by e-mail requires `email_verified = true` by default.
+- Linking by e-mail requires `email_verified = true` by default, and never touches a user linked to another Checkin account.
 - Discovery is refused when the document's `issuer` differs from `CHECKIN_URL`.
 - The session is regenerated at login; tokens are not stored except the ID token (for logout) in the session.
 

@@ -100,6 +100,65 @@ class CallbackTest extends TestCase
         $this->assertNull(User::query()->sole()->checkin_id);
     }
 
+    public function test_an_email_already_taken_that_cannot_be_linked_ends_with_a_message(): void
+    {
+        User::query()->create(['name' => 'Ada', 'email' => 'ada@example.com', 'password' => Hash::make('x')]);
+
+        $this->fakeServer(userInfo: ['email_verified' => false]);
+        $pending = $this->pendingSignIn();
+
+        $this->get('/auth/checkin/callback?code=c&state='.$pending['state'])
+            ->assertRedirect('/')
+            ->assertSessionHasErrors(['checkin' => 'A user with this e-mail address already exists here and cannot be linked to your Checkin account.']);
+
+        $this->assertGuest();
+        $this->assertNull(User::query()->sole()->checkin_id);
+    }
+
+    public function test_an_account_linked_to_somebody_else_is_never_taken_over_by_email(): void
+    {
+        // The address went from one person to another on Checkin: a new subject, the same e-mail.
+        $first = User::query()->create([
+            'name' => 'First', 'email' => 'ada@example.com', 'checkin_id' => 'somebody-else', 'password' => Hash::make('x'),
+        ]);
+
+        $this->fakeServer();
+        $pending = $this->pendingSignIn();
+
+        $this->get('/auth/checkin/callback?code=c&state='.$pending['state'])
+            ->assertRedirect('/')
+            ->assertSessionHasErrors('checkin');
+
+        $this->assertGuest();
+        $this->assertSame('somebody-else', $first->fresh()->checkin_id);
+    }
+
+    public function test_the_email_is_matched_whatever_its_case(): void
+    {
+        $existing = User::query()->create(['name' => 'Ada', 'email' => 'Ada@Example.com', 'password' => Hash::make('x')]);
+
+        $this->fakeServer();
+        $pending = $this->pendingSignIn();
+
+        $this->get('/auth/checkin/callback?code=c&state='.$pending['state'])->assertRedirect('/');
+
+        $this->assertAuthenticatedAs($existing);
+        $this->assertSame(1, User::query()->count());
+    }
+
+    public function test_a_new_person_without_an_email_ends_with_a_message(): void
+    {
+        $this->fakeServer($this->idToken(['email' => null, 'email_verified' => null]), ['email' => null, 'email_verified' => null]);
+        $pending = $this->pendingSignIn();
+
+        $this->get('/auth/checkin/callback?code=c&state='.$pending['state'])
+            ->assertRedirect('/')
+            ->assertSessionHasErrors('checkin');
+
+        $this->assertGuest();
+        $this->assertSame(0, User::query()->count());
+    }
+
     public function test_nobody_is_created_when_auto_create_is_off(): void
     {
         Event::fake([LoginFailed::class]);

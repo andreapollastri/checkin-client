@@ -21,7 +21,7 @@ class StatusCommand extends Command
         $ok = true;
 
         $this->components->twoColumnDetail('Enabled', $checkin->isEnabled() ? '<fg=green>yes</>' : '<fg=yellow>no</>');
-        $this->components->twoColumnDetail('Issuer', config('checkin.issuer'));
+        $this->components->twoColumnDetail('Issuer', config('checkin.issuer') ?: '<fg=red>missing</>');
         $this->components->twoColumnDetail('Client ID', config('checkin.client_id') ?: '<fg=red>missing</>');
         $this->components->twoColumnDetail('Client type', config('checkin.client_secret') ? 'confidential (secret set)' : 'public (PKCE only)');
         $this->components->twoColumnDetail('Scopes', implode(' ', $checkin->provider()->scopes()));
@@ -50,7 +50,7 @@ class StatusCommand extends Command
         }
 
         if (! $checkin->isEnabled()) {
-            $this->components->warn('Set CHECKIN_CLIENT_ID (and CHECKIN_CLIENT_SECRET) to enable the sign-in.');
+            $this->components->warn('Set CHECKIN_URL, CHECKIN_CLIENT_ID and CHECKIN_CLIENT_SECRET to enable the sign-in.');
 
             return self::FAILURE;
         }
