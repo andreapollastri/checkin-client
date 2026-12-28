@@ -11,6 +11,8 @@ use Checkin\Exceptions\TokenException;
 use Checkin\Oidc\Identity;
 use Checkin\Oidc\Pkce;
 use Checkin\Oidc\Provider;
+use Filament\Facades\Filament;
+use Filament\Panel;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Auth\StatefulGuard;
@@ -35,6 +37,8 @@ class Checkin
 
     public const SESSION_SUB = 'checkin.sub';
 
+    public const SESSION_PANEL = 'checkin.panel';
+
     public function __construct(
         protected Config $config,
         protected Provider $provider,
@@ -44,7 +48,9 @@ class Checkin
 
     public function isEnabled(): bool
     {
-        return (bool) $this->config->get('checkin.enabled') && filled($this->config->get('checkin.client_id'));
+        return (bool) $this->config->get('checkin.enabled')
+            && filled($this->config->get('checkin.client_id'))
+            && filled($this->config->get('checkin.issuer'));
     }
 
     public function provider(): Provider
@@ -98,6 +104,7 @@ class Checkin
             self::SESSION_STATE => $state,
             self::SESSION_NONCE => $nonce,
             self::SESSION_VERIFIER => $verifier,
+            self::SESSION_PANEL => $request->query('panel'),
         ]);
 
         $url = Provider::guard(fn () => $this->provider->authorizationUrl(
@@ -211,6 +218,10 @@ class Checkin
             return url($configured);
         }
 
+        if ($login = $this->panel()?->getLoginUrl()) {
+            return $login;
+        }
+
         return Route::has('login') ? route('login') : url('/');
     }
 
@@ -219,6 +230,16 @@ class Checkin
      */
     public function successRedirect(): string
     {
-        return url((string) $this->config->get('checkin.redirect', '/'));
+        return $this->panel()?->getUrl() ?? url((string) $this->config->get('checkin.redirect', '/'));
+    }
+
+    /**
+     * The Filament panel whose button started the sign-in, if it was one.
+     */
+    protected function panel(): ?Panel
+    {
+        $id = session(self::SESSION_PANEL);
+
+        return is_string($id) && class_exists(Filament::class) ? (Filament::getPanels()[$id] ?? null) : null;
     }
 }

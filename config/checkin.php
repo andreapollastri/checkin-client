@@ -7,9 +7,10 @@ return [
     | Enabled
     |--------------------------------------------------------------------------
     |
-    | When disabled, the package registers nothing visible: no routes, no
-    | login button. By default it is on whenever a client id is present,
-    | so a project without CHECKIN_* variables behaves as before.
+    | When disabled, nothing changes for the project: no login button, and the
+    | package's routes answer 404. By default it is on whenever a client id
+    | and the server's URL are present, so a project without CHECKIN_*
+    | variables behaves as before.
     |
     */
 
@@ -23,10 +24,11 @@ return [
     | The base URL of your Checkin server. Discovery happens at
     | {issuer}/.well-known/openid-configuration and the "iss" claim of every
     | ID token must match this value exactly (scheme, host, no trailing slash).
+    | There is no default: without it the sign-in stays off.
     |
     */
 
-    'issuer' => rtrim((string) env('CHECKIN_URL', 'https://iam.ap.it'), '/'),
+    'issuer' => rtrim((string) env('CHECKIN_URL', ''), '/'),
 
     /*
     |--------------------------------------------------------------------------
@@ -49,11 +51,13 @@ return [
     |--------------------------------------------------------------------------
     |
     | "openid" is mandatory for an ID token. "profile" and "email" add the
-    | name and e-mail claims used to create or link local users.
+    | name and e-mail claims used to create or link local users; "roles" adds
+    | the roles given to the person in this application on Checkin, read
+    | with $identity->roles().
     |
     */
 
-    'scopes' => ['openid', 'profile', 'email'],
+    'scopes' => array_values(array_filter(explode(' ', (string) env('CHECKIN_SCOPES', 'openid profile email')))),
 
     /*
     |--------------------------------------------------------------------------

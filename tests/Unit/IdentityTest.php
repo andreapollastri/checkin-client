@@ -25,4 +25,10 @@ class IdentityTest extends TestCase
         $this->assertNull($identity->picture());
         $this->assertSame('fallback', $identity->claim('missing', 'fallback'));
     }
+
+    public function test_roles_are_a_list_and_empty_when_not_sent(): void
+    {
+        $this->assertSame(['admin', 'editor'], (new Identity(['sub' => '1', 'roles' => ['admin', 'editor']]))->roles());
+        $this->assertSame([], (new Identity(['sub' => '1']))->roles());
+    }
 }
